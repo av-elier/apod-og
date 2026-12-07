@@ -1,2 +1,5 @@
-target/
-.git/
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/**
