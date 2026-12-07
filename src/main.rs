@@ -93,13 +93,56 @@ async fn get_cat_pod_url() -> String {
     return format!("{}", full_url)
 }
 
+#[get("/healthz")]
+async fn healthz() -> HttpResponse {
+    HttpResponse::Ok()
+        .content_type("text/plain")
+        .body("OK\n")
+}
+
+fn configure_app(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.service(apog)
+        .service(redirect)
+        .service(cpod)
+        .service(healthz);
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    HttpServer::new(|| App::new().service(apog).service(redirect).service(cpod))
+    HttpServer::new(|| App::new().configure(configure_app))
         .bind(format!(
             "0.0.0.0:{}",
             std::env::var("PORT").unwrap_or("8080".to_string())
         ))?
         .run()
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::{http::header, test, web::Bytes};
+
+    #[test]
+    fn test_healthz() {
+        actix_web::rt::System::new("test").block_on(async {
+            let mut app = test::init_service(App::new().configure(configure_app)).await;
+            let req = test::TestRequest::get().uri("/healthz").to_request();
+            let resp = test::call_service(&mut app, req).await;
+
+            assert_eq!(resp.status(), StatusCode::OK);
+            let content_type = resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            assert!(
+                content_type.starts_with("text/plain"),
+                "unexpected content-type: {}",
+                content_type
+            );
+            let body = test::read_body(resp).await;
+            assert_eq!(body, Bytes::from_static(b"OK\n"));
+        });
+    }
 }
