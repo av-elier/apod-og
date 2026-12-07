@@ -107,6 +107,19 @@ jobs:
           IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "ghcr.io/av-elier/apod-og@${IMAGE_DIGEST}"
 
+      # Fails the job if the certificate was not issued to the identity pinned by
+      # the Kyverno policy (issuer and subject below).
+      - name: Verify signature against the pinned signing identity
+        env:
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+          CERT_ISSUER: https://token.actions.githubusercontent.com
+          CERT_SUBJECT: https://github.com/av-elier/apod-og/.github/workflows/ci.yml@refs/heads/master
+        run: |
+          cosign verify \
+            --certificate-oidc-issuer "${CERT_ISSUER}" \
+            --certificate-identity "${CERT_SUBJECT}" \
+            "ghcr.io/av-elier/apod-og@${IMAGE_DIGEST}"
+
       - name: Clean up old GHCR versions
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5
         continue-on-error: true
