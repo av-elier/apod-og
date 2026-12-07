@@ -51,6 +51,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -74,7 +75,16 @@ jobs:
           short_sha=${GITHUB_SHA::7}
           echo "image_tag=main-${ts}-${short_sha}" >> "$GITHUB_OUTPUT"
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # v2.6.x writes signatures to the classic `.sig` tag that Kyverno's
+          # verifyImages reads. v3 defaults to OCI 1.1 referrers, which GHCR
+          # does not support.
+          cosign-release: 'v2.6.6'
+
       - name: Build and push image
+        id: push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -91,6 +101,11 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Sign image by digest (keyless)
+        env:
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/av-elier/apod-og@${IMAGE_DIGEST}"
 
       - name: Clean up old GHCR versions
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5
